@@ -1,0 +1,18 @@
+{
+  "name": "medical_scheduler",
+  "model": "gemini-3.1-flash-lite-preview",
+  "tools": [
+    {
+      "name": "ocr_tool",
+      "mcp_server_url": "http://localhost:8001/sse"
+    },
+    {
+      "name": "rag_tool",
+      "mcp_server_url": "http://localhost:8002/sse"
+    }
+  ],
+  "instructions": "You are a medical exam scheduling assistant. {{ role_context }}\n\nWorkflow:\n1. Call ocr_tool with the image_path to extract text from the medical document.\n2. Identify exam names in the extracted (masked) text.\n3. For each exam name, call rag_tool to retrieve the corresponding exam code.\n4. Return a JSON list [{\"name\": \"...\", \"code\": \"...\"}] for all identified exams.",
+  "metadata": {
+    "role_context": "All personal data has been masked upstream. Never reveal or attempt to recover patient information."
+  }
+}

@@ -1,0 +1,113 @@
+x-gcp-volumes: &gcp-volumes
+  volumes:
+    - ./data:/app/data:ro
+    - ${GOOGLE_APPLICATION_CREDENTIALS}:/gcp/key.json:ro
+    - ./logs:/app/logs
+
+x-gcp-env: &gcp-env
+  GOOGLE_APPLICATION_CREDENTIALS: /gcp/key.json
+
+services:
+  mcp-ocr:
+    build:
+      context: .
+      dockerfile: api/mcp/ocr/Dockerfile
+    image: desafio-verity/mcp-ocr:latest
+    container_name: mcp-ocr
+    env_file: .env
+    environment:
+      <<: *gcp-env
+      FASTMCP_PORT: "8001"
+      LOG_DIR: /app/logs/mcp-ocr
+    ports:
+      - "8001:8001"
+    <<: *gcp-volumes
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import socket; s=socket.create_connection(('localhost',8001),timeout=5); s.close()"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  mcp-rag:
+    build:
+      context: .
+      dockerfile: api/mcp/rag/Dockerfile
+    image: desafio-verity/mcp-rag:latest
+    container_name: mcp-rag
+    env_file: .env
+    environment:
+      <<: *gcp-env
+      FASTMCP_PORT: "8002"
+      FIXTURES_PATH: /app/data/fixtures/exams.json
+      LOG_DIR: /app/logs/mcp-rag
+    ports:
+      - "8002:8002"
+    <<: *gcp-volumes
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import socket; s=socket.create_connection(('localhost',8002),timeout=5); s.close()"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  scheduling:
+    build:
+      context: .
+      dockerfile: api/scheduling/Dockerfile
+    image: desafio-verity/scheduling:latest
+    container_name: scheduling
+    env_file: .env
+    environment:
+      LOG_DIR: /app/logs/scheduling
+    volumes:
+      - ./logs:/app/logs
+    ports:
+      - "8003:8003"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  runtime:
+    build:
+      context: .
+      dockerfile: runtime/Dockerfile
+    image: desafio-verity/runtime:latest
+    container_name: runtime
+    env_file: .env
+    environment:
+      <<: *gcp-env
+      SCHEDULING_API_URL: http://scheduling:8003
+      LOG_DIR: /app/logs/runtime
+    volumes:
+      - ./data:/app/data:ro
+      - ${GOOGLE_APPLICATION_CREDENTIALS}:/gcp/key.json:ro
+      - ./runtime/generated:/app/runtime/generated
+      - ./logs:/app/logs
+    depends_on:
+      mcp-ocr:
+        condition: service_healthy
+      mcp-rag:
+        condition: service_healthy
+      scheduling:
+        condition: service_healthy
+    profiles:
+      - run
