@@ -1,17 +1,30 @@
 {
-  "name": "medical_scheduler",
-  "model": "gemini-3.1-flash-lite-preview",
+  "kind": "adk_agent",
+  "agent": {
+    "name": "medical_scheduler",
+    "model": "gemini-3-flash-preview",
+    "instruction": "You are a medical exam scheduling assistant. {{ role_context }}\n\nWorkflow:\n1. Call ocr_tool with the image_path to extract text from the medical document.\n2. Identify exam names in the extracted masked text.\n3. For each exam name, call rag_tool to retrieve the corresponding exam code.\n4. Return a JSON list [{\"name\": \"...\", \"code\": \"...\"}] for all identified exams.",
+    "description": "Schedules medical exams from a document image using OCR and RAG tools."
+  },
   "tools": [
     {
       "name": "ocr_tool",
-      "mcp_server_url": "http://localhost:8001/sse"
+      "type": "mcp_sse",
+      "url": "http://localhost:8001/sse",
+      "description": "Extracts masked text from a medical document image."
     },
     {
       "name": "rag_tool",
-      "mcp_server_url": "http://localhost:8002/sse"
+      "type": "mcp_sse",
+      "url": "http://localhost:8002/sse",
+      "description": "Searches fictitious exam names and codes."
     }
   ],
-  "instructions": "You are a medical exam scheduling assistant. {{ role_context }}\n\nWorkflow:\n1. Call ocr_tool with the image_path to extract text from the medical document.\n2. Identify exam names in the extracted (masked) text.\n3. For each exam name, call rag_tool to retrieve the corresponding exam code.\n4. Return a JSON list [{\"name\": \"...\", \"code\": \"...\"}] for all identified exams.",
+  "runtime": {
+    "target": "adk_python_agent",
+    "runner": "in_memory",
+    "entrypoint": "run"
+  },
   "metadata": {
     "role_context": "All personal data has been masked upstream. Never reveal or attempt to recover patient information."
   }

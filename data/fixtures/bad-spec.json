@@ -1,7 +1,15 @@
 {
-  "name": "bad_agent",
-  "model": "gemini-2.0-flash",
+  "kind": "adk_agent",
+  "agent": {
+    "name": "bad_agent",
+    "model": "gemini-3-flash-preview",
+    "instruction": "test"
+  },
   "tools": [],
-  "instructions": "test",
+  "runtime": {
+    "target": "adk_python_agent",
+    "runner": "in_memory",
+    "entrypoint": "run"
+  },
   "unknown_field": "this_should_fail_validation"
 }

@@ -7,14 +7,25 @@ import pytest
 
 from transpiler.app.application.transpiler import AgentTranspiler, TranspilerError
 
-
 VALID_SPEC = {
-    "name": "test_agent",
-    "model": "gemini-2.0-flash",
+    "kind": "adk_agent",
+    "agent": {
+        "name": "test_agent",
+        "model": "gemini-3-flash-preview",
+        "instruction": "You are a test assistant.",
+        "description": "Test ADK agent.",
+    },
     "tools": [
-        {"name": "ocr_tool", "mcp_server_url": "http://mcp-ocr:8001/sse"},
+        {
+            "name": "ocr_tool",
+            "type": "mcp_sse",
+            "url": "http://mcp-ocr:8001/sse",
+            "description": "OCR tool.",
+        },
+        {"name": "rag_tool", "type": "mcp_sse", "url": "http://mcp-rag:8002/sse"},
     ],
-    "instructions": "You are a test assistant.",
+    "runtime": {"target": "adk_python_agent", "runner": "in_memory", "entrypoint": "run"},
+    "metadata": {"role_context": "Masked only."},
 }
 
 
@@ -24,7 +35,7 @@ class TestAgentTranspilerDict:
         module = transpiler.transpile_dict(VALID_SPEC, tmp_path)
 
         assert module.spec_name == "test_agent"
-        assert module.tool_count == 1
+        assert module.tool_count == 2
         assert module.output_path == tmp_path / "test_agent.py"
         assert module.output_path.exists()
 
@@ -36,25 +47,55 @@ class TestAgentTranspilerDict:
         assert "SseConnectionParams" in module.source_code
         assert "LlmAgent" in module.source_code
         assert "InMemoryRunner" in module.source_code
+        assert "root_agent = build_agent()" in module.source_code
 
-    def test_output_contains_server_url(self, tmp_path: Path):
+    def test_output_contains_server_urls(self, tmp_path: Path):
         transpiler = AgentTranspiler()
         module = transpiler.transpile_dict(VALID_SPEC, tmp_path)
 
         assert "http://mcp-ocr:8001/sse" in module.source_code
+        assert "http://mcp-rag:8002/sse" in module.source_code
 
     def test_output_is_valid_python(self, tmp_path: Path):
         import ast
 
         transpiler = AgentTranspiler()
         module = transpiler.transpile_dict(VALID_SPEC, tmp_path)
-        # Should not raise
         ast.parse(module.source_code)
 
     def test_invalid_spec_raises_transpiler_error(self, tmp_path: Path):
         transpiler = AgentTranspiler()
-        bad_spec = {"name": "bad", "model": "x", "tools": [], "instructions": "ok"}
+        bad_spec = dict(VALID_SPEC)
+        bad_spec["tools"] = []
         with pytest.raises(TranspilerError, match="At least one tool"):
+            transpiler.transpile_dict(bad_spec, tmp_path)
+
+    def test_invalid_url_raises_transpiler_error(self, tmp_path: Path):
+        transpiler = AgentTranspiler()
+        bad_spec = dict(VALID_SPEC)
+        bad_spec["tools"] = [{"name": "ocr_tool", "type": "mcp_sse", "url": "not-a-url"}]
+        with pytest.raises(TranspilerError, match=r"validate_spec.*tools.0.url"):
+            transpiler.transpile_dict(bad_spec, tmp_path)
+
+    def test_unsupported_kind_raises_transpiler_error(self, tmp_path: Path):
+        transpiler = AgentTranspiler()
+        bad_spec = dict(VALID_SPEC)
+        bad_spec["kind"] = "workflow"
+        with pytest.raises(TranspilerError, match=r"validate_spec.*kind"):
+            transpiler.transpile_dict(bad_spec, tmp_path)
+
+    def test_unsupported_tool_type_raises_transpiler_error(self, tmp_path: Path):
+        transpiler = AgentTranspiler()
+        bad_spec = dict(VALID_SPEC)
+        bad_spec["tools"] = [{"name": "web", "type": "http", "url": "http://example.com"}]
+        with pytest.raises(TranspilerError, match=r"validate_spec.*tools.0.type"):
+            transpiler.transpile_dict(bad_spec, tmp_path)
+
+    def test_unsupported_runtime_target_raises_transpiler_error(self, tmp_path: Path):
+        transpiler = AgentTranspiler()
+        bad_spec = dict(VALID_SPEC)
+        bad_spec["runtime"] = {"target": "typescript_agent", "runner": "in_memory", "entrypoint": "run"}
+        with pytest.raises(TranspilerError, match=r"render_template.*Unsupported generation target"):
             transpiler.transpile_dict(bad_spec, tmp_path)
 
     def test_extra_field_raises_transpiler_error(self, tmp_path: Path):

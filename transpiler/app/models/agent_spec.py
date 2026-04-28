@@ -1,11 +1,42 @@
-from pydantic import BaseModel, ConfigDict, HttpUrl, field_validator
+from typing import Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    field_validator,
+)
+
+SUPPORTED_KIND = "adk_agent"
+SUPPORTED_TARGET = "adk_python_agent"
+SUPPORTED_TOOL_TYPE = "mcp_sse"
+DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview"
+
+
+class AgentDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    model: str = DEFAULT_GEMINI_MODEL
+    instruction: str
+    description: str = ""
+
+    @field_validator("name", "model", "instruction")
+    @classmethod
+    def not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Field must not be empty")
+        return v
 
 
 class ToolReference(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str
-    mcp_server_url: HttpUrl
+    type: Literal["mcp_sse"] = SUPPORTED_TOOL_TYPE
+    url: HttpUrl
+    description: str = ""
 
     @field_validator("name")
     @classmethod
@@ -15,21 +46,45 @@ class ToolReference(BaseModel):
         return v
 
 
+class RuntimeDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target: str = SUPPORTED_TARGET
+    runner: Literal["in_memory"] = "in_memory"
+    entrypoint: Literal["run"] = "run"
+
+    @field_validator("target")
+    @classmethod
+    def target_not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Runtime target must not be empty")
+        return v
+
+
 class AgentSpecification(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: str
-    model: str = "gemini-2.0-flash"
+    kind: Literal["adk_agent"] = SUPPORTED_KIND
+    agent: AgentDefinition
     tools: list[ToolReference]
-    instructions: str
-    metadata: dict[str, str] = {}
+    runtime: RuntimeDefinition = Field(default_factory=RuntimeDefinition)
+    metadata: dict[str, str] = Field(default_factory=dict)
 
-    @field_validator("name", "model", "instructions")
-    @classmethod
-    def not_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Field must not be empty")
-        return v
+    @property
+    def name(self) -> str:
+        return self.agent.name
+
+    @property
+    def model(self) -> str:
+        return self.agent.model
+
+    @property
+    def instructions(self) -> str:
+        return self.agent.instruction
+
+    @property
+    def description(self) -> str:
+        return self.agent.description
 
     @field_validator("tools")
     @classmethod
